@@ -34,17 +34,18 @@ python edefter_mizan_donusturucu.py --giris "D:\edefter\2024" --cikis "D:\raporl
 
 | Sayfa | İçerik |
 |---|---|
-| `Ozet_Kontrol` | Dönem toplamları (borç = alacak), ters bakiye kontrolü, dosya listesi, şematron benzeri uyarılar |
+| `Ozet_Kontrol` | Dönem toplamları (borç = alacak), ters bakiye kontrolü, raporlardan çıkarılan kapanış maddeleri, dosya listesi, şematron benzeri uyarılar |
 | `Finansal_Analiz` | Özet bilanço ve gelir tablosu, likidite, finansal yapı, faaliyet, kârlılık oranları, DuPont, Altman Z'', dikey ve yatay analiz (canlı Excel formülleri) |
 | `Aylik_Bakiye_Ana` | Ana hesapların ay sonu net bakiyeleri |
 | `Yillik_Karsilastirma` | Yıllar arası ana hesap bakiyeleri, fark ve % değişim |
 | `YYYYAA` | Her ay için ana hesap / alt hesap kırılımlı kümülatif mizan |
-| `Analiz_Veri` | Finansal analizin beslendiği, yıl sonu kapanış fişleri hariç ana hesap bakiyeleri |
+| `Analiz_Veri` | Finansal analizin beslendiği ana hesap bakiyeleri |
 
 ## Sınırlamalar
 
-- Finansal analizde yıl sonu kapanış maddeleri (690/692 ve bilanço kapanış fişi) hariç tutulur; yasal mizan sayfaları tüm kayıtları içerir.
-- Ortalama bakiye yerine dönem sonu bakiyesi, borç devir hızında alışlar yerine SMM kullanılır; yıl içi akım kalemler 12/ay ile yıllıklaştırılır.
+- Her yıl, verideki ilk aydan (açılış fişi dahil) başlayarak kümülatif hesaplanır.
+- Yıl sonu kapanış maddeleri (690/692 içeren maddeler ve bilanço kapanış fişi/fişleri) hiçbir rapora alınmaz; tüm sayfalar kapanış öncesi bakiyeleri gösterir. Çıkarılan maddeler `Ozet_Kontrol` sayfasında listelenir.
+- Ortalama bakiye yerine dönem sonu bakiyesi, borç devir hızında alışlar yerine SMM kullanılır; yıl içi akım kalemler 12 / (yılın ilk veri ayından geçen ay sayısı) ile yıllıklaştırılır.
 - FAVÖK, nakit akış ve piyasa oranları mizandan hesaplanamaz.
 
 `input_xml/ornek_edefter_sentetik.xml` yapay test verisidir.

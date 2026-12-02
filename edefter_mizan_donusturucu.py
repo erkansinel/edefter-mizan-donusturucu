@@ -5,7 +5,8 @@ E-Defter Yevmiye -> Yıl/Ay Bazlı Mizan Dönüştürücü
 ====================================================
 
 GİB e-defter yevmiye defteri XML dosyalarını (XBRL-GL formatı) okuyup her
-yıl ve ay için kümülatif (yılbaşından ay sonuna kadar) mizan üretir.
+yıl ve ay için kümülatif (yılın ilk veri ayından ay sonuna kadar) mizan üretir.
+Yıl sonu kapanış fişleri (690/692 ve bilanço kapanışı) hiçbir rapora alınmaz.
 
 Desteklenen girdiler
   * GİB XBRL-GL yevmiye defteri (edefter:defter > xbrli:xbrl > gl-cor:accountingEntries)
@@ -27,7 +28,7 @@ Atlanan dosyalar
 Finansal analiz
   Finansal_Analiz sayfası bilanço/gelir tablosu kalemlerini, likidite, finansal yapı,
   faaliyet, kârlılık oranlarını, DuPont, Altman Z'', dikey ve yatay analizi canlı Excel
-  formülleriyle hesaplar (kaynak: Analiz_Veri sayfası, yıl sonu kapanış fişleri hariç).
+  formülleriyle hesaplar (kaynak: Analiz_Veri sayfası).
 
 Kullanım
   python edefter_mizan_donusturucu.py
@@ -461,6 +462,8 @@ class Okuyucu:
                 self.uyar("Negatif tutar", ad, no, tarih_madde, f"Hesap {alt_kod or ana_kod}: {tutar}")
             tarih = tarih_oku(ilk_metin(dg, "postingDate")) or tarih_madde
             ana_kod = ana_kod or ana_kod_bul(alt_kod)
+            if alt_kod and ana_kod and alt_kod != ana_kod and not alt_kod.startswith(ana_kod):
+                alt_kod = f"{ana_kod}.{alt_kod}"  # farklı ana hesapların alt kodları çakışmasın
             satirlar.append(dict(tarih=tarih, ana_kod=ana_kod, ana_ad=ana_ad,
                                  alt_kod=alt_kod if alt_kod != ana_kod else "", alt_ad=alt_ad,
                                  borc=borc, alacak=alacak))
@@ -551,7 +554,7 @@ def mizan_hesapla(satirlar, sabit_donemler=None):
                 hesaplar[kod] = {"seviye": i, "ad": ad, "ana": ana}
 
     def sirala(kod):
-        return (hesaplar[kod]["ana"], [int(p) if p.isdigit() else p for p in re.split(r"[.\-\s/]", kod)])
+        return (hesaplar[kod]["ana"], [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[.\-\s/]", kod)])
 
     sirali = OrderedDict((k, hesaplar[k]) for k in sorted(hesaplar, key=sirala))
 
@@ -626,10 +629,13 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
     ana_kodlar = [k for k, v in hesaplar.items() if v["seviye"] == 0]
 
     # --- Dönem bazlı mizan sayfaları -------------------------------------------
+    ilk_ay = {}
+    for (y, a) in donemler:
+        ilk_ay.setdefault(y, a)
     donem_toplamlari = []
     for (y, a) in donemler:
         ws = wb.create_sheet(f"{y}{a:02d}")
-        ws["A1"] = f"MİZAN  {y} / {AY_ADLARI[a]}  (01.01.{y} - {a:02d}.{y} sonu kümülatif)" + (f"   VKN: {vkn}" if vkn else "")
+        ws["A1"] = f"MİZAN  {y} / {AY_ADLARI[a]}  ({ilk_ay[y]:02d}.{y} - {a:02d}.{y} sonu kümülatif, kapanış fişleri hariç)" + (f"   VKN: {vkn}" if vkn else "")
         ws["A1"].font = Font(bold=True, size=12)
         baslik_yaz(ws, ["Seviye", "Hesap Kodu", "Hesap Adı", "Ay Borç", "Ay Alacak",
                         "Kümülatif Borç", "Kümülatif Alacak", "Borç Bakiye", "Alacak Bakiye"], satir=3)
@@ -670,7 +676,7 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
 
     # --- Aylık bakiye matrisi (ana hesap) --------------------------------------
     ws = wb.create_sheet("Aylik_Bakiye_Ana", 1)
-    ws["A1"] = "Ana hesapların ay sonu net bakiyeleri (Borç bakiye +, Alacak bakiye -), yılbaşından kümülatif"
+    ws["A1"] = "Ana hesapların ay sonu net bakiyeleri (Borç bakiye +, Alacak bakiye -), yılın ilk ayından kümülatif, kapanış fişleri hariç"
     ws["A1"].font = KALIN
     baslik_yaz(ws, ["Hesap Kodu", "Hesap Adı"] + [f"{y}-{a:02d}" for y, a in donemler], satir=3)
     for r, kod in enumerate(ana_kodlar, 4):
@@ -686,7 +692,7 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
     yillar = sorted({y for y, _ in donemler})
     son_ay = {y: max(a for yy, a in donemler if yy == y) for y in yillar}
     ws = wb.create_sheet("Yillik_Karsilastirma", 2)
-    ws["A1"] = ("Ana hesapların yıl içindeki son ay itibarıyla net bakiyeleri (Borç +, Alacak -). "
+    ws["A1"] = ("Ana hesapların yıl içindeki son ay itibarıyla kapanış öncesi net bakiyeleri (Borç +, Alacak -). "
                 "Dönem: " + ", ".join(f"{y} ({AY_ADLARI[son_ay[y]]} sonu)" for y in yillar))
     ws["A1"].font = KALIN
     basliklar = ["Hesap Kodu", "Hesap Adı"] + [str(y) for y in yillar]
@@ -737,7 +743,7 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
             ws.cell(row=r, column=8).fill = HATA_DOLGU
 
     r += 2
-    ws.cell(row=r, column=1, value="Ters bakiye kontrolü (her yılın son ayı, ana hesap)").font = KALIN
+    ws.cell(row=r, column=1, value="Ters bakiye kontrolü (her yılın son ayı, kapanış öncesi, ana hesap)").font = KALIN
     r += 1
     baslik_yaz(ws, ["Dönem", "Hesap Kodu", "Hesap Adı", "Olağan Yön", "Bakiye Yönü", "Bakiye Tutarı"], satir=r)
     ters_sayisi = 0
@@ -763,6 +769,15 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
     if not ters_sayisi:
         r += 1
         ws.cell(row=r, column=1, value="Ters bakiye veren ana hesap yok.")
+
+    r += 2
+    ws.cell(row=r, column=1, value="Raporlardan çıkarılan yıl sonu kapanış maddeleri").font = KALIN
+    if not kapanis_notlari:
+        r += 1
+        ws.cell(row=r, column=1, value="Kapanış maddesi bulunamadı.")
+    for n in kapanis_notlari:
+        r += 1
+        ws.cell(row=r, column=1, value=n)
 
     r += 2
     ws.cell(row=r, column=1, value="Dosyalar").font = KALIN
@@ -797,48 +812,82 @@ def excel_yaz(sonuc, okuyucu, satirlar, cikis_yolu, vkn, analiz_sonuc=None, kapa
 
 
 # ---------------------------------------------------------------------------
-# Kapanış fişlerinin tespiti (finansal analiz kapanış öncesi bakiyelerle yapılır)
+# Kapanış fişlerinin tespiti (tüm raporlar kapanış öncesi bakiyelerle yapılır)
 # ---------------------------------------------------------------------------
 def kapanis_isaretle(satirlar):
     """
     Yıl sonu kapanış maddelerini işaretler (s["kapanis"] = True) ve açıklama listesi döndürür.
+    İşaretlenen maddeler hiçbir rapora (mizan, karşılaştırma, kontrol, analiz) girmez.
       * Gelir tablosu kapanışı: 690 veya 692 hesabının geçtiği maddeler.
-      * Bilanço kapanışı: yıl sonunda 1-5 sınıfı hesapların tamamı sıfırlanmışsa,
-        yılın son tarihli ve en çok bilanço hesabı içeren maddesi.
-    Yasal mizan sayfaları bu maddeleri içermeye devam eder; yalnızca analiz verisi hariç tutar.
+      * Bilanço kapanışı: yılın son ayındaki maddeler sondan başa doğru taranır. Yalnızca
+        1-5 sınıfı hesap içeren ve geçtiği her hesabı sıfıra indiren (o hesabın kapanış
+        öncesi bakiyesini ters kayıtla kapatan, yıl sonunda sıfır kalan) maddeler kapanış
+        sayılır. Kapanış birden fazla maddeye bölünmüş olsa da hepsi bulunur; ilk uymayan
+        maddede tarama durur.
     """
     notlar = []
     maddeler = defaultdict(list)
     for s in satirlar:
         s["kapanis"] = False
-        maddeler[(s["yil"], s["dosya"], s["yevmiye_no"], s["tarih"])].append(s)
+        maddeler[(s["yil"], s["dosya"], s["yevmiye_no"])].append(s)
 
-    for anahtar, ms in maddeler.items():
+    def yaz(k, ms, tur):
+        for s in ms:
+            s["kapanis"] = True
+        tarih = min(s["tarih"] for s in ms)
+        notlar.append(f"{k[0]}: {k[2] or '?'} no'lu madde ({tarih}, {k[1]}) {tur} olarak tüm raporlardan çıkarıldı")
+
+    gelir_kapanis = set()
+    for k, ms in maddeler.items():
         if any(s["ana_kod"] in ("690", "692") for s in ms):
-            for s in ms:
-                s["kapanis"] = True
-            notlar.append(f"{anahtar[0]}: {anahtar[2] or '?'} no'lu madde ({anahtar[3]}) gelir tablosu kapanışı (690/692) olarak analiz dışı bırakıldı")
+            gelir_kapanis.add(k)
 
-    yillar = sorted({k[0] for k in maddeler})
-    for y in yillar:
-        bakiyeler = defaultdict(lambda: SIFIR)
-        hareketli = set()
-        for s in satirlar:
-            if s["yil"] == y and s["ana_kod"][:1] in "12345":
-                bakiyeler[s["ana_kod"]] += s["borc"] - s["alacak"]
-                hareketli.add(s["ana_kod"])
-        if len(hareketli) < 3 or any(abs(v) > TOLERANS for v in bakiyeler.values()):
-            continue
-        adaylar = [(k, ms) for k, ms in maddeler.items() if k[0] == y]
-        son_tarih = max(k[3] for k, _ in adaylar)
-        sondakiler = [(sum(1 for s in ms if s["ana_kod"][:1] in "12345"), k, ms)
-                      for k, ms in adaylar if k[3] == son_tarih]
-        sondakiler.sort(key=lambda t: t[0], reverse=True)
-        if sondakiler and sondakiler[0][0] >= 2:
-            _, k, ms = sondakiler[0]
+    def sira(k):
+        no = k[2]
+        return (max(s["tarih"] for s in maddeler[k]), 0 if str(no).isdigit() else 1,
+                int(no) if str(no).isdigit() else str(no))
+
+    for y in sorted({k[0] for k in maddeler}):
+        anahtarlar = sorted((k for k in maddeler if k[0] == y), key=sira)
+        son_ay = max(s["tarih"] for k in anahtarlar for s in maddeler[k]).month
+        # yıl sonu bakiyeleri (en alt kırılım hesap bazında)
+        durum = defaultdict(lambda: SIFIR)
+        for k in anahtarlar:
+            for s in maddeler[k]:
+                durum[s["alt_kod"] or s["ana_kod"]] += s["borc"] - s["alacak"]
+        yil_sonu = dict(durum)
+        bilanco = []
+        for k in reversed(anahtarlar):
+            ms = maddeler[k]
+            if max(s["tarih"] for s in ms).month != son_ay:
+                break
+            net = defaultdict(lambda: SIFIR)
             for s in ms:
-                s["kapanis"] = True
-            notlar.append(f"{y}: {k[2] or '?'} no'lu madde ({k[3]}) bilanço kapanış fişi olarak analiz dışı bırakıldı")
+                net[s["alt_kod"] or s["ana_kod"]] += s["borc"] - s["alacak"]
+            if k in gelir_kapanis:
+                for h, v in net.items():
+                    durum[h] -= v
+                continue
+            sadece_bilanco = all(s["ana_kod"][:1] in "12345" for s in ms)
+            # Kapanış satırı hesabı sıfıra doğru götürür: yıl sonunda hesap sıfır, satır tutarı
+            # kapanış öncesi bakiyenin tersi yönünde ve ondan büyük değil.
+            kapatir = len(net) >= 2
+            for h, v in net.items():
+                once = durum[h] - v
+                if (abs(yil_sonu.get(h, SIFIR)) > TOLERANS or abs(v) <= TOLERANS or abs(once) <= TOLERANS
+                        or (v > 0) == (once > 0) or abs(v) > abs(once) + TOLERANS):
+                    kapatir = False
+                    break
+            if not (sadece_bilanco and kapatir):
+                break
+            bilanco.append(k)
+            for h, v in net.items():
+                durum[h] -= v
+        for k in anahtarlar:
+            if k in gelir_kapanis:
+                yaz(k, maddeler[k], "gelir tablosu kapanışı (690/692)")
+        for k in reversed(bilanco):
+            yaz(k, maddeler[k], "bilanço kapanış fişi")
     return notlar
 
 
@@ -896,7 +945,7 @@ BILANCO_KALEMLERI = [
 ]
 
 GELIR_KALEMLERI = [
-    ("BASLIK", "GELİR TABLOSU (yılbaşından kümülatif)"),
+    ("BASLIK", "GELİR TABLOSU (yılın ilk veri ayından kümülatif)"),
     ("BRSAT", "Brüt Satışlar", "600-602", [(600, 602, -1)]),
     ("SIND", "Satış İndirimleri (-)", "610-612", [(610, 612, 1)]),
     ("NS", "NET SATIŞLAR", "Brüt Satışlar − Satış İndirimleri", "{BRSAT}-{SIND}"),
@@ -953,7 +1002,7 @@ ORANLAR = [
     ("NFBOZ", "Net Finansal Borç / Özkaynak", "Net Finansal Borç / Özkaynaklar", "≤ 1,0", "{NFB}/{OZ}", "x"),
     ("FKO", "Faiz Karşılama Oranı", "FVÖK / Finansman Giderleri", "≥ 3,0", "{FVOK}/{FIN}", "x"),
 
-    ("BASLIK", "3. FAALİYET (DEVİR HIZI) ORANLARI  — akım kalemler 12/ay ile yıllıklaştırılır, stoklar dönem sonu bakiyedir"),
+    ("BASLIK", "3. FAALİYET (DEVİR HIZI) ORANLARI  — akım kalemler 12/ay sayısı ile yıllıklaştırılır, stoklar dönem sonu bakiyedir"),
     ("ADH", "Alacak Devir Hızı", "(Net Satışlar × 12/Ay) / Ticari Alacaklar (KV)", "yüksek olması iyi", "{NS}*{YF}/{TALK}", "x"),
     ("TAHS", "Ortalama Tahsil Süresi (gün)", "365 / Alacak Devir Hızı", "kısa olması iyi", "365/{ADH}", "gun"),
     ("SDH", "Stok Devir Hızı", "(SMM × 12/Ay) / Stoklar", "yüksek olması iyi", "{SMM}*{YF}/{STOK}", "x"),
@@ -1009,7 +1058,7 @@ def finansal_analiz_yaz(wb, sonuc, kapanis_notlari, vkn):
     ana_kodlar = [k for k, v in hesaplar.items() if v["seviye"] == 0]
 
     # --- Analiz_Veri: kapanış öncesi ana hesap net bakiyeleri --------------
-    veri = wb.create_sheet("Analiz_Veri")
+    veri = wb.create_sheet("Analiz_Veri")  # dönem mizanlarıyla aynı, kapanış hariç bakiyeler
     veri.append(["Kod", "Hesap Adı"] + [f"{y}-{a:02d}" for y, a in donemler])
     for c in range(1, len(donemler) + 3):
         veri.cell(row=1, column=c).font = KALIN
@@ -1028,7 +1077,7 @@ def finansal_analiz_yaz(wb, sonuc, kapanis_notlari, vkn):
     ws = wb.create_sheet("Finansal_Analiz", 1)
     ws["A1"] = "FİNANSAL ANALİZ" + (f"   VKN: {vkn}" if vkn else "")
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = ("Tüm hücreler Analiz_Veri sayfasına bağlı canlı formüllerdir. Bakiyeler yılbaşından kümülatif ve "
+    ws["A2"] = ("Tüm hücreler Analiz_Veri sayfasına bağlı canlı formüllerdir. Bakiyeler yılın ilk veri ayından kümülatif ve "
                 "yıl sonu kapanış fişleri hariçtir. Akım kalemler (satış, SMM, kâr) devir hızı ve kârlılık "
                 "oranlarında 12/ay katsayısıyla yıllıklaştırılır.")
     ws["A2"].alignment = Alignment(wrap_text=True, vertical="top")
@@ -1040,10 +1089,13 @@ def finansal_analiz_yaz(wb, sonuc, kapanis_notlari, vkn):
                [f"{y}-{a:02d}" for y, a in donemler], satir=4)
 
     r = 5
-    ws.cell(row=r, column=1, value="Ay sayısı (yılbaşından)")
-    ws.cell(row=r, column=2, value="Dönemin ay numarası")
+    ws.cell(row=r, column=1, value="Ay sayısı (yılın ilk veri ayından)")
+    ws.cell(row=r, column=2, value="Dönem ayı − yılın ilk veri ayı + 1")
+    ilk_ay = {}
+    for (y, a) in donemler:
+        ilk_ay.setdefault(y, a)
     for i, (y, a) in enumerate(donemler):
-        ws.cell(row=r, column=ILK + i, value=a)
+        ws.cell(row=r, column=ILK + i, value=a - ilk_ay[y] + 1)
     ay_satiri = r
     r += 1
     ws.cell(row=r, column=1, value="Yıllıklaştırma katsayısı (12/Ay)")
@@ -1171,7 +1223,7 @@ def finansal_analiz_yaz(wb, sonuc, kapanis_notlari, vkn):
     r += 1
     ws.cell(row=r, column=1, value="NOTLAR VE SINIRLAMALAR").font = KALIN
     notlar = [
-        "Kapanış fişleri: Yasal mizan sayfaları tüm kayıtları içerir; analiz verisinden yalnızca yıl sonu kapanış maddeleri çıkarılmıştır.",
+        "Kapanış fişleri: Yıl sonu kapanış maddeleri (690/692 ve bilanço kapanışı) tüm sayfalardan çıkarılmıştır.",
         *kapanis_notlari,
         "Ortalama bakiye yerine dönem sonu bakiyesi kullanılmıştır (açılış bakiyesi yıl içi kümülatif içinde olduğu için).",
         "Ticari borç devir hızında 'alışlar' mizandan doğrudan çıkmadığı için SMM kullanılmıştır.",
@@ -1216,13 +1268,18 @@ def main():
         print(f"UYARI: {len(vkn_gruplari)} farklı VKN/TCKN bulundu, her biri için ayrı dosya üretilecek.")
 
     for vkn, satirlar in vkn_gruplari.items():
-        sonuc = mizan_hesapla(satirlar)
+        # Yıl sonu kapanış fişleri hesapları ters kayıtla sıfırladığı için hiçbir rapora alınmaz.
         kapanis_notlari = kapanis_isaretle(satirlar)
-        analiz_satirlari = [x for x in satirlar if not x["kapanis"]]
-        analiz_sonuc = mizan_hesapla(analiz_satirlari, sonuc["donemler"]) if analiz_satirlari else None
+        rapor_satirlari = [x for x in satirlar if not x["kapanis"]]
+        if not rapor_satirlari:
+            print(f"VKN {vkn or '-'}: kapanış fişleri dışında hareket yok, atlandı.")
+            continue
+        sonuc = mizan_hesapla(rapor_satirlari)
         ad = f"Mizan_{vkn}.xlsx" if vkn else "3_Yillik_Aylik_Karsilastirmali_Mizan.xlsx"
         yol = os.path.join(args.cikis, ad)
-        excel_yaz(sonuc, okuyucu, satirlar, yol, vkn, analiz_sonuc, kapanis_notlari)
+        excel_yaz(sonuc, okuyucu, rapor_satirlari, yol, vkn, sonuc, kapanis_notlari)
+        for n in kapanis_notlari:
+            print(f"  {n}")
         print(f"\nMizan kaydedildi: {yol}")
         print(f"  Dönemler: {', '.join(f'{y}-{a:02d}' for y, a in sonuc['donemler'])}")
 
