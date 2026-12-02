@@ -3,16 +3,25 @@
 GİB e-defter **yevmiye defteri** XML dosyalarını (XBRL-GL) okuyup yıl ve ay bazında
 kümülatif **mizan** ve **finansal analiz** içeren bir Excel dosyası üretir.
 
-## Kurulum
+## Kurulum (Windows, tek tıkla)
 
-```bash
-pip install openpyxl
-```
+[`kurulum.bat`](kurulum.bat) dosyasını indirip çift tıklayın. Kurulum:
+
+1. Python 3 yoksa kurar (önce `winget`, olmazsa python.org'dan indirir; yönetici izni gerekmez),
+2. Programı GitHub'dan indirip `C:\Programlarim\edefter-mizan-donusturucu` klasörüne kopyalar,
+3. Programa özel bir Python ortamı (`.venv`) kurup `openpyxl`'i yükler,
+4. Masaüstüne **Mizan Dönüştürücü** kısayolunu ekler.
+
+Başka bir klasöre kurmak için: `kurulum.bat "D:\Klasor"`. Kurulumu tekrar çalıştırmak programı günceller;
+`input_xml` ve `output_excel` içindeki dosyalarınız silinmez.
+
+Elle kurulum: `pip install -r requirements.txt`
 
 ## Kullanım
 
 1. Yevmiye defteri XML (veya içinde XML olan .zip) dosyalarını `input_xml/` klasörüne koyun.
-2. Çalıştırın:
+2. Masaüstündeki **Mizan Dönüştürücü** kısayolunu ya da `calistir.bat` dosyasını çalıştırın.
+   Bittiğinde çıktı klasörü açılır. Komut satırından da çalıştırılabilir:
 
 ```bash
 python edefter_mizan_donusturucu.py
