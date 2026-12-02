@@ -485,10 +485,11 @@ class Okuyucu:
     def sira_kontrolu(self):
         """Yevmiye madde numaralarının yıl içinde kesintisiz olup olmadığına bakar."""
         for (vkn, yil), nolar in sorted(self.madde_nolari.items()):
-            kume = sorted(set(nolar))
+            kume_set = set(nolar)
+            kume = sorted(kume_set)
             if not kume:
                 continue
-            eksik = [n for n in range(kume[0], kume[-1] + 1) if n not in set(kume)]
+            eksik = [n for n in range(kume[0], kume[-1] + 1) if n not in kume_set]
             if kume[0] != 1:
                 self.uyar("Yevmiye no 1'den başlamıyor", "", kume[0], "",
                           f"{yil} yılı ilk yevmiye no {kume[0]} (önceki aylar eksik olabilir)")
@@ -532,10 +533,15 @@ def mizan_hesapla(satirlar, sabit_donemler=None):
         ana = s["ana_kod"]
         if s["ana_ad"]:
             ana_adlar.setdefault(ana, s["ana_ad"])
-        yaprak = s["alt_kod"] or ana
-        if s["alt_kod"] and s["alt_ad"]:
-            adlar.setdefault(s["alt_kod"], s["alt_ad"])
-        seviyeler = yaprak_seviyeler.setdefault(yaprak, kirilim_seviyeleri(ana, s["alt_kod"]))
+        alt = s["alt_kod"]
+        if alt and not alt.startswith(ana):
+            # Alt hesap kodu yalnızca "01" gibi yazılmışsa farklı ana hesaplar
+            # birbirine karışmasın diye ana koda bağlanır: 120 + 01 -> 120.01
+            alt = f"{ana}.{alt}"
+        yaprak = alt or ana
+        if alt and s["alt_ad"]:
+            adlar.setdefault(alt, s["alt_ad"])
+        seviyeler = yaprak_seviyeler.setdefault(yaprak, kirilim_seviyeleri(ana, alt))
         for kod in seviyeler:
             h = hareket[(s["yil"], s["ay"])][kod]
             h[0] += s["borc"]
