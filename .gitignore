@@ -1,0 +1,11 @@
+# Gerçek e-defter dosyaları ve çıktılar kişisel/finansal veri içerir, repoya eklenmez
+input_xml/*
+!input_xml/ornek_edefter_sentetik.xml
+output_excel/*
+!output_excel/.gitkeep
+*.zip
+__pycache__/
+*.pyc
+.venv/
+venv/
+~$*.xlsx
